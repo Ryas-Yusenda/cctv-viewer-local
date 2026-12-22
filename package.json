@@ -1,6 +1,6 @@
 {
   "name": "local-cctv-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Windows desktop and system tray app for Local CCTV",
   "main": "desktop/main.cjs",
