@@ -1,0 +1,14 @@
+backend/node_modules/
+frontend/node_modules/
+frontend/dist/
+node_modules/
+release/
+build/
+node-runtime/
+data/*
+!data/.gitkeep
+mediamtx/*.exe
+mediamtx/*.yml
+mediamtx/auto.key
+mediamtx/auto.crt
+.env
