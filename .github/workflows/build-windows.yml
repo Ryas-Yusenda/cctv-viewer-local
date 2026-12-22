@@ -44,7 +44,7 @@ jobs:
           npm run desktop:icon
 
       - name: Create installer
-        run: npm run desktop:dist
+        run: npm run desktop:dist -- --publish never
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
