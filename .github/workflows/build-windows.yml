@@ -1,0 +1,78 @@
+name: Build Windows installer
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Install desktop packaging dependencies
+        run: npm ci
+
+      - name: Build dashboard
+        run: npm --prefix frontend run build
+
+      - name: Download MediaMTX
+        shell: powershell
+        run: ./scripts/download-mediamtx.ps1
+
+      - name: Prepare desktop runtime and icon
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path node-runtime | Out-Null
+          Copy-Item (Get-Command node).Source node-runtime/node.exe
+          npm run desktop:icon
+
+      - name: Create installer
+        run: npm run desktop:dist
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Local-CCTV-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish tagged installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download installer
+        uses: actions/download-artifact@v4
+        with:
+          name: Local-CCTV-Windows-Installer
+          path: release
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/*.exe --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/*.exe --generate-notes
+          fi

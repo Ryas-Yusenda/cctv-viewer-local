@@ -1,6 +1,6 @@
 # Local CCTV Viewer
 
-A self-hosted Windows dashboard for viewing and managing local RTSP cameras, including Imou models that expose RTSP. Node.js and SQLite manage camera settings; MediaMTX converts RTSP into browser-playable WebRTC (preferred) and HLS (fallback). The browser never receives camera credentials or connects to RTSP.
+A self-hosted Windows dashboard for viewing and managing local RTSP cameras,
 
 The application has no recording, playback history, cloud services, or internet-facing access. It uses a single local administrator account and should only be reachable from a trusted LAN or VPN. For protection against network interception, configure HTTPS with a certificate trusted by the host and client devices.
 
