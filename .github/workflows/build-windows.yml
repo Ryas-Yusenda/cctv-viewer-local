@@ -2,7 +2,10 @@ name: Build Windows installer
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,13 +24,10 @@ jobs:
           node-version: '22'
 
       - name: Install backend dependencies
-        run: npm ci --prefix backend
+        run: npm ci --prefix backend --omit=dev
 
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
-
-      - name: Install desktop packaging dependencies
-        run: npm ci
 
       - name: Build dashboard
         run: npm --prefix frontend run build
@@ -36,21 +36,33 @@ jobs:
         shell: powershell
         run: ./scripts/download-mediamtx.ps1
 
-      - name: Prepare desktop runtime and icon
+      - name: Prepare tray app and bundled runtime
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path node-runtime | Out-Null
-          Copy-Item (Get-Command node).Source node-runtime/node.exe
-          npm run desktop:icon
+          New-Item -ItemType Directory -Force -Path dist, node-runtime | Out-Null
+          $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $compiler /nologo /target:winexe /platform:x64 /out:dist\LocalCctvTray.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll desktop\LocalCctvTray.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $node = Get-Command node.exe
+          Copy-Item $node.Source node-runtime\node.exe
+          ./scripts/create-windows-icon.ps1
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
 
       - name: Create installer
-        run: npm run desktop:dist -- --publish never
+        shell: powershell
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.0.0' }
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $compiler "/DAppVersion=$version" installer\local-cctv.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: Local-CCTV-Windows-Installer
-          path: release/*.exe
+          path: release/Local-CCTV-Setup-*-x64.exe
           if-no-files-found: error
 
   release:

@@ -7,9 +7,10 @@ The application has no recording, playback history, cloud services, or internet-
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- Node.js 22 or 24 LTS and npm (the native SQLite addon supports these major versions)
+- Google Chrome for the Windows desktop installer
+- Node.js 22 or 24 LTS and npm for manual setup only (the installer includes its own runtime)
 - A trusted local network shared by the Windows host and cameras
-- Internet access during initial install to download npm packages and the official MediaMTX Windows release. No external service is needed to run it after installation.
+- Internet access during manual setup to download npm packages and the official MediaMTX Windows release. The desktop installer includes these components and needs no internet connection after download.
 - An RTSP-enabled camera and its local RTSP URL for live-stream verification
 
 No Docker, Python, Home Assistant, or cloud account is used.
@@ -18,13 +19,13 @@ No Docker, Python, Home Assistant, or cloud account is used.
 
 ### Windows desktop installer
 
-The GitHub Actions workflow builds a standalone per-user Windows installer. It includes the desktop app, Node.js runtime, dashboard, backend, and MediaMTX, so Node.js does not need to be installed separately.
+The GitHub Actions workflow builds a standalone per-user Windows installer. It includes a small native system-tray controller, Node.js runtime, dashboard, backend, and MediaMTX. It does not use Electron; the dashboard opens in Google Chrome.
 
 - Download `Local-CCTV-Setup-<version>-x64.exe` from the repository's **Releases** page, or download the installer artifact from a workflow run.
-- Run the installer and launch **Local CCTV** from the desktop or Start menu. The app starts its local services automatically and opens the dashboard in its own window.
-- Closing the window keeps the app in the system tray. Right-click the tray icon for **Mulai otomatis saat masuk Windows**, **Mulai Local CCTV**, **Hentikan Local CCTV**, **Buka Local CCTV**, **Tampilkan Log**, and **Keluar**.
+- Run the installer and launch **Local CCTV** from the desktop or Start menu. It starts the local service and opens the dashboard in Google Chrome.
+- The app stays in the Windows system tray. Right-click the tray icon for **Autostart**, **Start Local CCTV**, **Stop Local CCTV**, **Open Local CCTV** (opens Chrome), **Show Logs**, and **Exit**.
 - Camera settings, the administrator account, and the credential-encryption key are stored in `%APPDATA%\Local CCTV\data`. They are kept when the app is uninstalled; back up this folder securely.
-- Push a version tag such as `v1.0.0` to build the installer and publish it as a GitHub Release. Normal pushes, pull requests, and manual workflow runs also build an installer artifact.
+- Push a version tag such as `v1.0.0` to build the installer and publish it as a GitHub Release. Pushes to `main`, pull requests, and manual workflow runs also build an installer artifact.
 
 The installer is not code-signed, so Windows SmartScreen may show a warning. Only install releases you trust. LAN access still requires the Windows Firewall rules described below.
 
@@ -138,7 +139,7 @@ npm --prefix frontend run build
 npm --prefix backend start
 ```
 
-For desktop development, install the root package dependencies, generate the Windows tray icon, prepare the backend/frontend/MediaMTX dependencies with `install.bat`, then run `npm run desktop:dev`. The packaged Windows installer is built by the GitHub Actions workflow.
+The tray controller can be compiled with the .NET Framework C# compiler on Windows. The GitHub Actions workflow builds it and packages the controller, backend, frontend, Node.js runtime, and MediaMTX into the installer.
 
 The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`, which Express serves.
 

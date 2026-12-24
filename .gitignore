@@ -4,6 +4,7 @@ frontend/dist/
 node_modules/
 release/
 build/
+dist/
 node-runtime/
 data/*
 !data/.gitkeep
