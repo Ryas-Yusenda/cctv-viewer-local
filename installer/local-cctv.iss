@@ -44,6 +44,11 @@ Filename: "{app}\LocalCctvTray.exe"; Description: "Start Local CCTV (opens Googl
 [UninstallRun]
 Filename: "{app}\LocalCctvTray.exe"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "StopLocalCCTV"
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\backend"
+Type: filesandordirs; Name: "{app}\frontend"
+Type: filesandordirs; Name: "{app}\mediamtx"
+
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
