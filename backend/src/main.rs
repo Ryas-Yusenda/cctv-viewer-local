@@ -239,7 +239,7 @@ fn encrypt(key: &[u8; 32], value: Option<&str>) -> Result<Option<String>, ApiErr
     let cipher = Aes256Gcm::new_from_slice(key).map_err(ApiError::internal)?;
     let mut nonce = [0u8; 12];
     OsRng.fill_bytes(&mut nonce);
-    let encrypted = cipher
+    let mut encrypted = cipher
         .encrypt(Nonce::from_slice(&nonce), value.as_bytes())
         .map_err(ApiError::internal)?;
     Ok(Some(format!(
