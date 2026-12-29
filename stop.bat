@@ -17,8 +17,9 @@ if not defined APP_PORT set "APP_PORT=8000"
 for /f "usebackq delims=" %%I in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\get-scheme.ps1"`) do set "APP_SCHEME=%%I"
 if not defined APP_SCHEME set "APP_SCHEME=http"
 set "APP_URL=%APP_SCHEME%://127.0.0.1:%APP_PORT%"
+set "APP_BACKEND_EXE=%~dp0backend\target\release\local-cctv-backend.exe"
 
-powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter 'ProcessId=%APP_PID%'; if (-not $p -or $p.Name -ne 'node.exe' -or $p.CommandLine -notmatch 'src[\\/]+server\.js') { exit 1 }; try { $h=Invoke-RestMethod -Uri '%APP_URL%/api/health' -TimeoutSec 3; if (-not $h.success -or $h.data.status -ne 'ok') { exit 1 }; Invoke-RestMethod -Uri '%APP_URL%/api/internal/shutdown' -Method Post -TimeoutSec 3 | Out-Null; exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "$p=Get-CimInstance Win32_Process -Filter 'ProcessId=%APP_PID%'; if (-not $p -or $p.Name -ne 'local-cctv-backend.exe' -or $p.ExecutablePath -ne '%APP_BACKEND_EXE%') { exit 1 }; try { $h=Invoke-RestMethod -Uri '%APP_URL%/api/health' -TimeoutSec 3; if (-not $h.success -or $h.data.status -ne 'ok') { exit 1 }; Invoke-RestMethod -Uri '%APP_URL%/api/internal/shutdown' -Method Post -TimeoutSec 3 | Out-Null; exit 0 } catch { exit 1 }"
 if errorlevel 1 (
   echo The PID or health check did not match Local CCTV. No process was stopped.
   exit /b 0

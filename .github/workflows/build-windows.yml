@@ -18,13 +18,19 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust backend
+        run: cargo test --manifest-path backend/Cargo.toml --locked
+
+      - name: Build Rust backend
+        run: cargo build --manifest-path backend/Cargo.toml --release --locked
+
+      - name: Set up Node.js for the dashboard
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Install backend dependencies
-        run: npm ci --prefix backend --omit=dev
 
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
@@ -36,15 +42,13 @@ jobs:
         shell: powershell
         run: ./scripts/download-mediamtx.ps1
 
-      - name: Prepare tray app and bundled runtime
+      - name: Prepare tray app
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path dist, node-runtime | Out-Null
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
           $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           & $compiler /nologo /target:winexe /platform:x64 /out:dist\LocalCctvTray.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll desktop\LocalCctvTray.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $node = Get-Command node.exe
-          Copy-Item $node.Source node-runtime\node.exe
           ./scripts/create-windows-icon.ps1
 
       - name: Install Inno Setup

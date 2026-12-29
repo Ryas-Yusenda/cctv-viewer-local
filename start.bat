@@ -19,31 +19,17 @@ if not errorlevel 1 (
   exit /b 0
 )
 
-if not exist "%~dp0backend\node_modules" (
-  echo ERROR: Dependencies are missing. Run install.bat first.
-  exit /b 1
-)
 if not exist "%~dp0mediamtx\mediamtx.exe" (
   echo ERROR: MediaMTX is missing. Run install.bat first.
   exit /b 1
 )
-for /f "tokens=1 delims=." %%V in ('node -p "process.versions.node.split('.')[0]"') do set NODE_MAJOR=%%V
-if not "%NODE_MAJOR%"=="22" if not "%NODE_MAJOR%"=="24" (
-  echo ERROR: Node.js 22 or 24 LTS is required for the native SQLite dependency.
-  echo Current Node.js major version: %NODE_MAJOR%. Install Node.js 22 or 24 LTS, then retry.
-  exit /b 1
-)
-if not exist "%~dp0backend\node_modules\express\package.json" (
-  echo ERROR: Backend dependencies are incomplete. Run install.bat first.
-  exit /b 1
-)
-if not exist "%~dp0backend\node_modules\better-sqlite3\build\Release\better_sqlite3.node" (
-  echo ERROR: The native SQLite module is missing. Run install.bat with Node.js 22 or 24 LTS.
+if not exist "%~dp0backend\target\release\local-cctv-backend.exe" (
+  echo ERROR: The Rust backend is missing. Run install.bat first.
   exit /b 1
 )
 
 if not exist "%~dp0data" mkdir "%~dp0data"
-start "Local CCTV Backend" /min cmd /c "cd /d ""%~dp0backend"" && node src/server.js > ""%~dp0data\backend-startup.log"" 2>&1"
+start "Local CCTV Backend" /min cmd /c "cd /d ""%~dp0"" && ""%~dp0backend\target\release\local-cctv-backend.exe"" > ""%~dp0data\backend-startup.log"" 2>&1"
 
 set "READY="
 for /L %%I in (1,1,20) do (

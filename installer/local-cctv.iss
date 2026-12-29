@@ -27,10 +27,7 @@ Uninstallable=yes
 [Files]
 Source: "..\dist\LocalCctvTray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\node-runtime\node.exe"; DestDir: "{app}\node-runtime"; Flags: ignoreversion
-Source: "..\backend\package.json"; DestDir: "{app}\backend"; Flags: ignoreversion
-Source: "..\backend\src\*"; DestDir: "{app}\backend\src"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\backend\node_modules\*"; DestDir: "{app}\backend\node_modules"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\backend\target\release\local-cctv-backend.exe"; DestDir: "{app}\backend"; Flags: ignoreversion
 Source: "..\frontend\dist\*"; DestDir: "{app}\frontend\dist"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\mediamtx\mediamtx.exe"; DestDir: "{app}\mediamtx"; Flags: ignoreversion
 

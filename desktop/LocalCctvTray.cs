@@ -20,7 +20,7 @@ internal sealed class LocalCctvTray : ApplicationContext
     private const string OpenEventName = "Local\\LocalCctvTray-Open";
     private readonly string appDirectory;
     private readonly string backendDirectory;
-    private readonly string nodePath;
+    private readonly string backendPath;
     private readonly string dataDirectory;
     private readonly string logPath;
     private readonly string pidPath;
@@ -46,7 +46,7 @@ internal sealed class LocalCctvTray : ApplicationContext
         this.openSignal = openSignal;
         appDirectory = AppDomain.CurrentDomain.BaseDirectory;
         backendDirectory = Path.Combine(appDirectory, "backend");
-        nodePath = Path.Combine(appDirectory, "node-runtime", "node.exe");
+        backendPath = Path.Combine(backendDirectory, "local-cctv-backend.exe");
         dataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Local CCTV",
@@ -210,7 +210,7 @@ internal sealed class LocalCctvTray : ApplicationContext
     {
         string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
         string backendDirectory = Path.Combine(appDirectory, "backend");
-        string nodePath = Path.Combine(appDirectory, "node-runtime", "node.exe");
+        string backendPath = Path.Combine(backendDirectory, "local-cctv-backend.exe");
         string dataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Local CCTV",
@@ -255,9 +255,9 @@ internal sealed class LocalCctvTray : ApplicationContext
                     {
                         string executable = Convert.ToString(item["ExecutablePath"]);
                         string commandLine = Convert.ToString(item["CommandLine"]);
-                        verified = String.Equals(executable, nodePath, StringComparison.OrdinalIgnoreCase)
+                        verified = String.Equals(executable, backendPath, StringComparison.OrdinalIgnoreCase)
                             && !String.IsNullOrEmpty(commandLine)
-                            && commandLine.IndexOf(Path.Combine(backendDirectory, "src", "server.js"), StringComparison.OrdinalIgnoreCase) >= 0;
+                            && commandLine.IndexOf(backendPath, StringComparison.OrdinalIgnoreCase) >= 0;
                     }
                     if (!verified)
                     {
@@ -397,8 +397,7 @@ internal sealed class LocalCctvTray : ApplicationContext
             Directory.CreateDirectory(dataDirectory);
             Directory.CreateDirectory(Path.GetDirectoryName(logPath));
             AppendLog("Starting Local CCTV.");
-            if (!File.Exists(nodePath)) throw new FileNotFoundException("The bundled Node.js runtime is missing.", nodePath);
-            if (!File.Exists(Path.Combine(backendDirectory, "src", "server.js")))
+            if (!File.Exists(backendPath))
                 throw new FileNotFoundException("The Local CCTV backend is missing.", backendDirectory);
             if (!File.Exists(Path.Combine(appDirectory, "mediamtx", "mediamtx.exe")))
                 throw new FileNotFoundException("MediaMTX is missing. Reinstall Local CCTV.");
@@ -408,14 +407,14 @@ internal sealed class LocalCctvTray : ApplicationContext
             {
                 ProcessStartInfo startInfo = new ProcessStartInfo
                 {
-                    FileName = nodePath,
-                    Arguments = "\"" + Path.Combine(backendDirectory, "src", "server.js") + "\"",
-                    WorkingDirectory = backendDirectory,
+                    FileName = backendPath,
+                    WorkingDirectory = appDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true
                 };
+                startInfo.EnvironmentVariables["APP_ROOT"] = appDirectory;
                 startInfo.EnvironmentVariables["PORT"] = Port.ToString();
                 startInfo.EnvironmentVariables["DATA_DIR"] = dataDirectory;
                 startInfo.EnvironmentVariables["DATABASE_PATH"] = Path.Combine(dataDirectory, "cameras.sqlite");
@@ -568,9 +567,9 @@ internal sealed class LocalCctvTray : ApplicationContext
                 {
                     string executable = Convert.ToString(item["ExecutablePath"]);
                     string commandLine = Convert.ToString(item["CommandLine"]);
-                    return String.Equals(executable, nodePath, StringComparison.OrdinalIgnoreCase)
+                    return String.Equals(executable, backendPath, StringComparison.OrdinalIgnoreCase)
                         && !String.IsNullOrEmpty(commandLine)
-                        && commandLine.IndexOf(Path.Combine(backendDirectory, "src", "server.js"), StringComparison.OrdinalIgnoreCase) >= 0;
+                        && commandLine.IndexOf(backendPath, StringComparison.OrdinalIgnoreCase) >= 0;
                 }
             }
         }

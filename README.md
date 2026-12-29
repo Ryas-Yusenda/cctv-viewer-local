@@ -8,9 +8,9 @@ The application has no recording, playback history, cloud services, or internet-
 
 - Windows 10 or 11, 64-bit
 - Google Chrome for the Windows desktop installer
-- Node.js 22 or 24 LTS and npm for manual setup only (the installer includes its own runtime)
+- Rust/Cargo and Node.js/npm for manual setup only (Node.js is used only to build the dashboard)
 - A trusted local network shared by the Windows host and cameras
-- Internet access during manual setup to download npm packages and the official MediaMTX Windows release. The desktop installer includes these components and needs no internet connection after download.
+- Internet access during manual setup to download Rust crates, frontend npm packages, and the official MediaMTX Windows release. The desktop installer includes the runtime components and needs no internet connection after download.
 - An RTSP-enabled camera and its local RTSP URL for live-stream verification
 
 No Docker, Python, Home Assistant, or cloud account is used.
@@ -19,7 +19,7 @@ No Docker, Python, Home Assistant, or cloud account is used.
 
 ### Windows desktop installer
 
-The GitHub Actions workflow builds a standalone per-user Windows installer. It includes a small native system-tray controller, Node.js runtime, dashboard, backend, and MediaMTX. It does not use Electron; the dashboard opens in Google Chrome.
+The GitHub Actions workflow builds a standalone per-user Windows installer. It includes a small native system-tray controller, Rust backend, dashboard, and MediaMTX. It does not use Electron; the dashboard opens in Google Chrome.
 
 - Download `Local-CCTV-Setup-<version>-x64.exe` from the repository's **Releases** page, or download the installer artifact from a workflow run.
 - Run the installer and launch **Local CCTV** from the desktop or Start menu. It starts the local service and opens the dashboard in Google Chrome.
@@ -31,18 +31,19 @@ The installer is not code-signed, so Windows SmartScreen may show a warning. Onl
 
 ### Manual setup
 
-1. Install Node.js 22 or 24 LTS from the official Node.js distribution and reopen Command Prompt. Node.js 26 is not supported by the current native SQLite dependency.
+1. Install Rust/Cargo from the official Rust distribution, the Visual Studio C++ Build Tools, and Node.js/npm for the frontend build.
 2. Open this project folder.
-3. Run `install.bat`. It checks Node/npm, installs the exact backend and frontend packages from their lockfiles, downloads the pinned MediaMTX Windows amd64 archive and verifies its SHA-256 digest, builds the frontend, and initializes `data/cameras.sqlite` plus the local credential encryption key.
-4. Keep the `data` directory private to the Windows account running the app. It contains the database and the key used to encrypt saved credentials. Back up or move both together; losing the key makes saved camera credentials unreadable.
+3. Run `install.bat`. It compiles the Rust backend, installs frontend packages from its lockfile, downloads the pinned MediaMTX Windows amd64 archive and verifies its SHA-256 digest, then builds the dashboard.
+4. Run `start.bat` once to initialize `data/cameras.sqlite` and the local credential encryption key.
+5. Keep the `data` directory private to the Windows account running the app. It contains the database and the key used to encrypt saved credentials. Back up or move both together; losing the key makes saved camera credentials unreadable.
 
-Dependencies and the MediaMTX executable are local after install. The dashboard does not load external fonts, scripts, or assets at runtime.
+The installed Rust backend and MediaMTX executable are local after setup. The dashboard does not load external fonts, scripts, or assets at runtime.
 
 ## Start and stop (manual setup)
 
-- Run `start.bat`. The backend serves the production React build on port 8000 and starts its own MediaMTX child process.
+- Run `start.bat`. The Rust backend serves the production React build on port 8000 and starts its own MediaMTX child process.
 - Open the URL printed by `start.bat`. On first use, create the administrator password from the host computer; initial setup is restricted to loopback access. Subsequent visits require sign-in.
-- Run `stop.bat` to request a graceful shutdown of the backend and the MediaMTX process it started. It does not terminate other Node.js or MediaMTX processes.
+- Run `stop.bat` to request a graceful shutdown of the backend and the MediaMTX process it started. It does not terminate unrelated processes.
 - Backend output appears in the minimized Local CCTV Backend window. Close it only after using `stop.bat`.
 
 The backend binds to `0.0.0.0` so LAN clients can connect. API and dashboard requests from non-private network addresses are rejected, and camera/stream APIs require an administrator session. MediaMTX management, HLS, and WebRTC signaling HTTP listeners are bound to loopback; authenticated HLS and WHEP requests are proxied by the backend. WebRTC media still uses the configured UDP port.
@@ -104,7 +105,7 @@ WebRTC ICE candidates are generated from the host's active non-loopback IPv4 add
 
 ## API
 
-All responses use `{ "success": true, "data": ... }` or `{ "success": false, "error": "..." }`. Request bodies are validated with Zod.
+All responses use `{ "success": true, "data": ... }` or `{ "success": false, "error": "..." }`. Request bodies are validated by the Rust backend.
 
 | Method | Route                                 | Purpose                                                   |
 | ------ | ------------------------------------- | --------------------------------------------------------- |
@@ -133,15 +134,14 @@ All camera and stream API routes require an authenticated administrator session.
 ## Development and verification
 
 ```powershell
-npm --prefix backend install
-npm --prefix frontend install
+npm ci --prefix frontend
 npm --prefix frontend run build
-npm --prefix backend start
+cargo run --manifest-path backend\Cargo.toml
 ```
 
-The tray controller can be compiled with the .NET Framework C# compiler on Windows. The GitHub Actions workflow builds it and packages the controller, backend, frontend, Node.js runtime, and MediaMTX into the installer.
+The tray controller can be compiled with the .NET Framework C# compiler on Windows. The GitHub Actions workflow builds the Rust backend and packages it with the controller, frontend, and MediaMTX.
 
-The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`, which Express serves.
+The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`, which the Rust backend serves.
 
 Live stream playback must be verified with a reachable RTSP camera. Without a physical camera, REST validation, persistence, MediaMTX process/API integration, and the frontend build can be checked, but successful camera streaming cannot be claimed.
 
