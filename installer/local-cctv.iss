@@ -28,7 +28,7 @@ Uninstallable=yes
 Source: "..\dist\LocalCctvTray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\backend\target\release\local-cctv-backend.exe"; DestDir: "{app}\backend"; Flags: ignoreversion
-Source: "..\frontend\dist\*"; DestDir: "{app}\frontend\dist"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\frontend\dist\*"; DestDir: "{app}\frontend"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\mediamtx\mediamtx.exe"; DestDir: "{app}\mediamtx"; Flags: ignoreversion
 
 [Icons]

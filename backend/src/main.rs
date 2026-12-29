@@ -1758,7 +1758,13 @@ fn build_app(state: AppState) -> Router {
         .with_state(state.clone())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(64 * 1024));
 
-    let frontend = state.config.root.join("frontend").join("dist");
+    let frontend_root = state.config.root.join("frontend");
+    let frontend_dist = frontend_root.join("dist");
+    let frontend = if frontend_dist.join("index.html").is_file() {
+        frontend_dist
+    } else {
+        frontend_root
+    };
     let index = frontend.join("index.html");
     let static_service = tower_http::services::ServeDir::new(frontend)
         .not_found_service(tower_http::services::ServeFile::new(index));

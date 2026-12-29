@@ -141,7 +141,7 @@ cargo run --manifest-path backend\Cargo.toml
 
 The tray controller can be compiled with the .NET Framework C# compiler on Windows. The GitHub Actions workflow builds the Rust backend and packages it with the controller, frontend, and MediaMTX.
 
-The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`, which the Rust backend serves.
+The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`; the Rust backend serves this directory during manual setup. The Windows installer places `index.html` and all dashboard assets directly in `{app}\frontend`, without nested `dist` or `assets` directories.
 
 Live stream playback must be verified with a reachable RTSP camera. Without a physical camera, REST validation, persistence, MediaMTX process/API integration, and the frontend build can be checked, but successful camera streaming cannot be claimed.
 
