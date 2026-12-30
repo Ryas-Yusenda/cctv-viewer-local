@@ -139,7 +139,7 @@ npm --prefix frontend run build
 cargo run --manifest-path backend\Cargo.toml
 ```
 
-The tray controller can be compiled with the .NET Framework C# compiler on Windows. The GitHub Actions workflow builds the Rust backend and packages it with the controller, frontend, and MediaMTX.
+The tray controller is a second Rust binary in the `backend` Cargo package. The GitHub Actions workflow builds both Rust binaries and packages the tray, backend, frontend, and MediaMTX.
 
 The Vite development server proxies `/api` to port 8000. For production, `install.bat` builds `frontend/dist`; the Rust backend serves this directory during manual setup. The Windows installer places `index.html` and all dashboard assets directly in `{app}\frontend`, without nested `dist` or `assets` directories.
 

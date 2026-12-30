@@ -46,9 +46,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          & $compiler /nologo /target:winexe /platform:x64 /out:dist\LocalCctvTray.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll desktop\LocalCctvTray.cs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item backend\target\release\LocalCctvTray.exe dist\LocalCctvTray.exe -Force
           ./scripts/create-windows-icon.ps1
 
       - name: Install Inno Setup
