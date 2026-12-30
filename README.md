@@ -23,7 +23,7 @@ The GitHub Actions workflow builds a standalone per-user Windows installer. It i
 
 - Download `Local-CCTV-Setup-<version>-x64.exe` from the repository's **Releases** page, or download the installer artifact from a workflow run.
 - Run the installer and launch **Local CCTV** from the desktop or Start menu. It starts the local service and opens the dashboard in Google Chrome.
-- The app stays in the Windows system tray. Right-click the tray icon for **Autostart**, **Start Local CCTV**, **Stop Local CCTV**, **Open Local CCTV** (opens Chrome), **Show Logs**, and **Exit**.
+- The app stays in the Windows system tray. Right-click the tray icon to check or uncheck **Autostart**, and to choose **Start Local CCTV**, **Stop Local CCTV**, **Open Local CCTV** (opens Chrome), **Show Logs**, or **Exit**.
 - Camera settings, the administrator account, and the credential-encryption key are stored in `%APPDATA%\Local CCTV\data`. They are kept when the app is uninstalled; back up this folder securely. Uninstall removes the entire installation directory, including MediaMTX-generated files.
 - Push a version tag such as `v1.0.0` to build the installer and publish it as a GitHub Release. Pushes to `main`, pull requests, and manual workflow runs also build an installer artifact.
 

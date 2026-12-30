@@ -61,7 +61,7 @@ internal sealed class LocalCctvTray : ApplicationContext
         dispatcher.CreateControl();
         startItem = new ToolStripMenuItem("Start Local CCTV", null, async delegate { await StartBackend(); });
         stopItem = new ToolStripMenuItem("Stop Local CCTV", null, async delegate { await StopBackend(); });
-        autostartItem = new ToolStripMenuItem("Autostart", null, ToggleAutostart);
+        autostartItem = new ToolStripMenuItem("Autostart", null, ToggleAutostart) { CheckOnClick = true };
 
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add(autostartItem);
