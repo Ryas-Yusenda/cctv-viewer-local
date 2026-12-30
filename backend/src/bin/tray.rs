@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use std::os::windows::ffi::OsStringExt;
 use std::{
     env,
     ffi::OsString,
@@ -14,10 +15,9 @@ use std::{
 };
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::{
-    Foundation::{BOOL, HANDLE, HWND},
+    Foundation::{HANDLE, HWND, WAIT_ABANDONED, WAIT_OBJECT_0},
     System::Threading::{
         CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, ReleaseMutex, WaitForSingleObject,
-        INFINITE, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK},
 };
@@ -27,7 +27,7 @@ use winit::{
     event_loop::{ActiveEventLoop, EventLoop},
 };
 use winreg::{
-    enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE},
+    enums::{HKEY_CURRENT_USER, KEY_READ},
     RegKey,
 };
 
@@ -40,7 +40,7 @@ const OPEN_EVENT_NAME: &str = "Local\\LocalCctvTray-Open";
 #[derive(Debug)]
 enum UserEvent {
     Menu(MenuEvent),
-    Tray(TrayIconEvent),
+    Tray,
 }
 
 #[derive(Clone)]
@@ -82,6 +82,8 @@ struct AppState {
     busy: bool,
     exiting: bool,
     open_browser_on_launch: bool,
+    quit_event: Option<isize>,
+    open_event: Option<isize>,
 }
 
 struct TrayApp {
@@ -103,7 +105,7 @@ fn create_named_mutex() -> Option<HANDLE> {
         if handle.is_null() {
             None
         } else {
-            handle
+            Some(handle)
         }
     }
 }
@@ -326,7 +328,7 @@ fn start_backend(state: Arc<Mutex<AppState>>) {
             }
             if state
                 .child
-                .as_ref()
+                .as_mut()
                 .is_some_and(|child| child.try_wait().ok().flatten().is_none())
             {
                 if health_ok() {
@@ -401,346 +403,359 @@ fn start_backend(state: Arc<Mutex<AppState>>) {
             refresh_state(&state);
         }
     }
+}
 
-    fn stop_backend(state: Arc<Mutex<AppState>>) {
-        let result = (|| -> Result<(), String> {
-            let paths = {
-                let mut state = state
-                    .lock()
-                    .map_err(|_| "Tray state is unavailable.".to_string())?;
-                if state.busy {
-                    return Err("Local CCTV is already changing state.".to_string());
-                }
-                if !verify_backend_pid(&state.paths) && !health_ok() {
+fn stop_backend(state: Arc<Mutex<AppState>>) {
+    let result = (|| -> Result<(), String> {
+        let paths = {
+            let mut state = state
+                .lock()
+                .map_err(|_| "Tray state is unavailable.".to_string())?;
+            if state.busy {
+                return Err("Local CCTV is already changing state.".to_string());
+            }
+            if !verify_backend_pid(&state.paths) && !health_ok() {
+                state.child = None;
+                return Ok(());
+            }
+            state.busy = true;
+            state.paths.clone()
+        };
+        append_log(&paths, "Stopping Local CCTV.");
+        let _ = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_millis(2500))
+            .build()
+            .and_then(|client| {
+                client
+                    .post(format!("http://127.0.0.1:{PORT}/api/internal/shutdown"))
+                    .send()
+                    .map_err(|e| reqwest::Error::from(e))
+            });
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if !verify_backend_pid(&paths) && !health_ok() {
+                {
+                    let mut state = state
+                        .lock()
+                        .map_err(|_| "Tray state is unavailable.".to_string())?;
                     state.child = None;
-                    return Ok(());
+                    state.busy = false;
                 }
-                state.busy = true;
-                state.paths.clone()
-            };
-            append_log(&paths, "Stopping Local CCTV.");
-            let _ = reqwest::blocking::Client::builder()
-                .timeout(Duration::from_millis(2500))
-                .build()
-                .and_then(|client| {
-                    client
-                        .post(format!("http://127.0.0.1:{PORT}/api/internal/shutdown"))
-                        .send()
-                        .map_err(|e| reqwest::Error::from(e))
-                });
-
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < deadline {
-                if !verify_backend_pid(&paths) && !health_ok() {
-                    {
-                        let mut state = state
-                            .lock()
-                            .map_err(|_| "Tray state is unavailable.".to_string())?;
-                        state.child = None;
-                        state.busy = false;
-                    }
-                    append_log(&paths, "Local CCTV stopped.");
-                    return Ok(());
-                }
-                thread::sleep(Duration::from_millis(250));
+                append_log(&paths, "Local CCTV stopped.");
+                return Ok(());
             }
-            Err("Local CCTV did not stop safely. The process was not force-terminated.".to_string())
-        })();
+            thread::sleep(Duration::from_millis(250));
+        }
+        Err("Local CCTV did not stop safely. The process was not force-terminated.".to_string())
+    })();
 
-        match result {
-            Ok(_) => refresh_state(&state),
-            Err(error) => {
-                append_log(&state.lock().unwrap().paths, &error);
-                show_error("Local CCTV could not be stopped", &error);
-                refresh_state(&state);
-            }
+    match result {
+        Ok(_) => refresh_state(&state),
+        Err(error) => {
+            append_log(&state.lock().unwrap().paths, &error);
+            show_error("Local CCTV could not be stopped", &error);
+            refresh_state(&state);
         }
     }
+}
 
-    fn refresh_state(state: &Arc<Mutex<AppState>>) {
-        let _ = state;
-    }
+fn refresh_state(state: &Arc<Mutex<AppState>>) {
+    let _ = state;
+}
 
-    impl TrayApp {
-        fn refresh(&mut self) {
-            let (busy, running) = {
-                let mut state = self.state.lock().unwrap();
-                let running = if let Some(child) = state.child.as_mut() {
-                    child.try_wait().ok().flatten().is_none()
-                } else {
-                    verify_backend_pid(&state.paths) && health_ok()
-                };
-                state.busy = state.busy;
-                (state.busy, running)
-            };
-            self.start.set_enabled(!busy && !running);
-            self.stop.set_enabled(!busy && running);
-            self.autostart.set_checked(is_autostart_enabled());
-        }
-
-        fn exit(&mut self) {
-            {
-                let mut state = self.state.lock().unwrap();
-                if state.exiting {
-                    return;
-                }
-                state.exiting = true;
-            }
-            stop_backend(self.state.clone());
-        }
-
-        fn handle_menu(&mut self, event: MenuEvent) {
-            let id = event.id();
-            if id == self.autostart.id() {
-                let enabled = !self.autostart.is_checked();
-                if let Err(error) = set_autostart(enabled) {
-                    show_error("Could not update the Windows startup setting", &error);
-                }
-            } else if id == self.start.id() {
-                let state = self.state.clone();
-                thread::spawn(move || start_backend(state));
-            } else if id == self.stop.id() {
-                let state = self.state.clone();
-                thread::spawn(move || stop_backend(state));
-            } else if id.as_ref() == "open" {
-                open_dashboard();
-            } else if id.as_ref() == "logs" {
-                let paths = self.state.lock().unwrap().paths.clone();
-                let _ = fs::create_dir_all(paths.log.parent().unwrap_or(Path::new(".")));
-                let _ = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&paths.log);
-                let _ = Command::new("notepad.exe").arg(&paths.log).spawn();
-            } else if id.as_ref() == "exit" {
-                self.exit();
-            }
-            self.refresh();
-        }
-    }
-
-    impl ApplicationHandler<UserEvent> for TrayApp {
-        fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
-
-        fn window_event(
-            &mut self,
-            _event_loop: &ActiveEventLoop,
-            _window_id: winit::window::WindowId,
-            _event: WindowEvent,
-        ) {
-        }
-
-        fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
-            match event {
-                UserEvent::Menu(event) => self.handle_menu(event),
-                UserEvent::Tray(_) => open_dashboard(),
-            }
-        }
-
-        fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-            self.refresh();
-        }
-    }
-
-    fn signal_event(name: &str) -> bool {
-        open_named_event(name).is_some_and(|handle| {
-            let result = set_event(handle);
-            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
-            result
-        })
-    }
-
-    fn wait_for_mutex(handle: HANDLE) -> bool {
-        unsafe {
-            let result = WaitForSingleObject(handle, 20_000);
-            if result == WAIT_OBJECT_0 || result == WAIT_ABANDONED {
-                let _ = ReleaseMutex(handle);
-                true
+impl TrayApp {
+    fn refresh(&mut self) {
+        let (busy, running) = {
+            let mut state = self.state.lock().unwrap();
+            let running = if let Some(child) = state.child.as_mut() {
+                child.try_wait().ok().flatten().is_none()
             } else {
-                false
-            }
-        }
+                verify_backend_pid(&state.paths) && health_ok()
+            };
+            (state.busy, running)
+        };
+        self.start.set_enabled(!busy && !running);
+        self.stop.set_enabled(!busy && running);
+        self.autostart.set_checked(is_autostart_enabled());
+    }
 
-        fn stop_orphaned_backend(paths: &Paths) -> bool {
-            if !verify_backend_pid(paths) {
-                return true;
+    fn exit(&mut self) {
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.exiting {
+                return;
             }
-            let _ = reqwest::blocking::Client::builder()
-                .timeout(Duration::from_millis(2500))
-                .build()
-                .and_then(|client| {
-                    client
-                        .post(format!("http://127.0.0.1:{PORT}/api/internal/shutdown"))
-                        .send()
-                        .map_err(|e| reqwest::Error::from(e))
-                });
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < deadline {
-                if !verify_backend_pid(paths) {
-                    return true;
-                }
-                thread::sleep(Duration::from_millis(250));
+            state.exiting = true;
+        }
+        stop_backend(self.state.clone());
+        std::process::exit(0);
+    }
+
+    fn handle_menu(&mut self, event: MenuEvent) {
+        let id = event.id();
+        if id == self.autostart.id() {
+            let enabled = !self.autostart.is_checked();
+            if let Err(error) = set_autostart(enabled) {
+                show_error("Could not update the Windows startup setting", &error);
             }
-            show_error(
-                "Local CCTV could not stop safely",
-                "The backend process was not force-terminated.",
-            );
+        } else if id == self.start.id() {
+            let state = self.state.clone();
+            thread::spawn(move || start_backend(state));
+        } else if id == self.stop.id() {
+            let state = self.state.clone();
+            thread::spawn(move || stop_backend(state));
+        } else if id.as_ref() == "open" {
+            open_dashboard();
+        } else if id.as_ref() == "logs" {
+            let paths = self.state.lock().unwrap().paths.clone();
+            let _ = fs::create_dir_all(paths.log.parent().unwrap_or(Path::new(".")));
+            let _ = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&paths.log);
+            let _ = Command::new("notepad.exe").arg(&paths.log).spawn();
+        } else if id.as_ref() == "exit" {
+            self.exit();
+        }
+        self.refresh();
+    }
+}
+
+impl ApplicationHandler<UserEvent> for TrayApp {
+    fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
+
+    fn window_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _window_id: winit::window::WindowId,
+        _event: WindowEvent,
+    ) {
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::Menu(event) => self.handle_menu(event),
+            UserEvent::Tray => open_dashboard(),
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        let (quit_event, open_event) = {
+            let state = self.state.lock().unwrap();
+            (state.quit_event, state.open_event)
+        };
+        if quit_event.is_some_and(|handle| unsafe {
+            WaitForSingleObject(handle as HANDLE, 0) == WAIT_OBJECT_0
+        }) {
+            stop_backend(self.state.clone());
+            std::process::exit(0);
+        }
+        if open_event.is_some_and(|handle| unsafe {
+            WaitForSingleObject(handle as HANDLE, 0) == WAIT_OBJECT_0
+        }) {
+            open_dashboard();
+        }
+        self.refresh();
+    }
+}
+
+fn signal_event(name: &str) -> bool {
+    open_named_event(name).is_some_and(|handle| {
+        let result = set_event(handle);
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+        result
+    })
+}
+
+fn wait_for_mutex(handle: HANDLE) -> bool {
+    unsafe {
+        let result = WaitForSingleObject(handle, 20_000);
+        if result == WAIT_OBJECT_0 || result == WAIT_ABANDONED {
+            let _ = ReleaseMutex(handle);
+            true
+        } else {
             false
         }
+    }
+}
 
-        fn remove_autostart() -> bool {
-            match set_autostart(false) {
-                Ok(_) => true,
-                Err(error) => {
-                    show_error("Could not update the Windows startup setting", &error);
-                    false
-                }
-            }
+fn stop_orphaned_backend(paths: &Paths) -> bool {
+    if !verify_backend_pid(paths) {
+        return true;
+    }
+    let _ = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_millis(2500))
+        .build()
+        .and_then(|client| {
+            client
+                .post(format!("http://127.0.0.1:{PORT}/api/internal/shutdown"))
+                .send()
+                .map_err(reqwest::Error::from)
+        });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if !verify_backend_pid(paths) {
+            return true;
         }
+        thread::sleep(Duration::from_millis(250));
+    }
+    show_error(
+        "Local CCTV could not stop safely",
+        "The backend process was not force-terminated.",
+    );
+    false
+}
 
-        fn main() {
-            let args: Vec<String> = env::args().skip(1).collect();
-            let paths = Paths::detect();
-
-            if args.iter().any(|arg| arg == "--quit") {
-                if signal_event(QUIT_EVENT_NAME) {
-                    if let Some(handle) = open_named_mutex() {
-                        let _ = wait_for_mutex(handle);
-                    }
-                }
-                return;
-            }
-            if args.iter().any(|arg| arg == "--uninstall") {
-                let signaled = signal_event(QUIT_EVENT_NAME);
-                if signaled {
-                    if let Some(handle) = open_named_mutex() {
-                        let _ = wait_for_mutex(handle);
-                    }
-                }
-                let ok = stop_orphaned_backend(&paths) && remove_autostart();
-                if !ok {
-                    std::process::exit(1);
-                }
-                return;
-            }
-
-            if open_named_mutex().is_some() {
-                if args.iter().all(|arg| arg != "--hidden") {
-                    let _ = signal_event(OPEN_EVENT_NAME);
-                }
-                return;
-            }
-
-            let mutex = create_named_mutex();
-            if mutex.is_none() {
-                return;
-            }
-
-            let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
-                Ok(event_loop) => event_loop,
-                Err(error) => {
-                    show_error("Local CCTV could not start", &error.to_string());
-                    return;
-                }
-            };
-            let proxy = event_loop.create_proxy();
-            MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
-                let _ = proxy.send_event(UserEvent::Menu(event));
-            })));
-
-            let proxy = event_loop.create_proxy();
-            TrayIconEvent::set_event_handler(Some(move |event| {
-                let _ = proxy.send_event(UserEvent::Tray(event));
-            }));
-
-            let menu = Menu::new();
-            let autostart = CheckMenuItem::with_id(
-                "autostart",
-                "Autostart",
-                true,
-                is_autostart_enabled(),
-                None,
-            );
-            let start = MenuItem::with_id("start", "Start Local CCTV", true, None);
-            let stop = MenuItem::with_id("stop", "Stop Local CCTV", false, None);
-            let open = MenuItem::with_id("open", "Open Local CCTV", true, None);
-            let logs = MenuItem::with_id("logs", "Show Logs", true, None);
-            let exit = MenuItem::with_id("exit", "Exit", true, None);
-            let separator1 = PredefinedMenuItem::separator();
-            let separator2 = PredefinedMenuItem::separator();
-            let separator3 = PredefinedMenuItem::separator();
-
-            for item in [
-                &autostart as &dyn muda::IsMenuItem,
-                &separator1 as &dyn muda::IsMenuItem,
-                &start as &dyn muda::IsMenuItem,
-                &stop as &dyn muda::IsMenuItem,
-                &open as &dyn muda::IsMenuItem,
-                &separator2 as &dyn muda::IsMenuItem,
-                &logs as &dyn muda::IsMenuItem,
-                &separator3 as &dyn muda::IsMenuItem,
-                &exit as &dyn muda::IsMenuItem,
-            ] {
-                if let Err(error) = menu.append(item) {
-                    show_error("Local CCTV menu could not be created", &error.to_string());
-                    return;
-                }
-            }
-
-            let icon = Icon::from_path(paths.app.join("icon.ico"), Some((32, 32))).ok();
-            let tray = TrayIconBuilder::new()
-                .with_menu(Box::new(menu))
-                .with_tooltip(APP_NAME)
-                .with_icon(
-                    icon.unwrap_or_else(|| Icon::from_rgba(vec![0, 0, 0, 0], 1, 1).unwrap()),
-                );
-            let tray = match tray.build() {
-                Ok(tray) => Some(tray),
-                Err(error) => {
-                    show_error("Local CCTV tray could not be created", &error.to_string());
-                    None
-                }
-            };
-
-            let state = Arc::new(Mutex::new(AppState {
-                paths,
-                child: None,
-                busy: false,
-                exiting: false,
-                open_browser_on_launch: false,
-            }));
-            let mut app = TrayApp {
-                state,
-                _tray: tray,
-                autostart,
-                start,
-                stop,
-            };
-            app.refresh();
-
-            let hidden = args.iter().any(|arg| arg == "--hidden");
-            if let Ok(mut state) = app.state.lock() {
-                state.open_browser_on_launch = !hidden;
-            }
-            if !hidden || is_autostart_enabled() {
-                let state = app.state.clone();
-                thread::spawn(move || start_backend(state));
-            }
-
-            let _ = mutex;
-            let _ = event_loop.run_app(&mut app);
-        }
-
-        fn open_named_mutex() -> Option<HANDLE> {
-            unsafe {
-                let name = to_wide(MUTEX_NAME);
-                let handle = OpenMutexW(0x00100000, 0, name.as_ptr());
-                if handle.is_null() {
-                    None
-                } else {
-                    Some(handle)
-                }
-            }
+fn remove_autostart() -> bool {
+    match set_autostart(false) {
+        Ok(_) => true,
+        Err(error) => {
+            show_error("Could not update the Windows startup setting", &error);
+            false
         }
     }
+}
+
+fn open_named_mutex() -> Option<HANDLE> {
+    unsafe {
+        let name = to_wide(MUTEX_NAME);
+        let handle = OpenMutexW(0x00100000, 0, name.as_ptr());
+        if handle.is_null() {
+            None
+        } else {
+            Some(handle)
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let paths = Paths::detect();
+
+    if args.iter().any(|arg| arg == "--quit") {
+        if signal_event(QUIT_EVENT_NAME) {
+            if let Some(handle) = open_named_mutex() {
+                let _ = wait_for_mutex(handle);
+            }
+        }
+        return;
+    }
+    if args.iter().any(|arg| arg == "--uninstall") {
+        let signaled = signal_event(QUIT_EVENT_NAME);
+        if signaled {
+            if let Some(handle) = open_named_mutex() {
+                let _ = wait_for_mutex(handle);
+            }
+        }
+        let ok = stop_orphaned_backend(&paths) && remove_autostart();
+        if !ok {
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if open_named_mutex().is_some() {
+        if args.iter().all(|arg| arg != "--hidden") {
+            let _ = signal_event(OPEN_EVENT_NAME);
+        }
+        return;
+    }
+
+    let mutex = create_named_mutex();
+    if mutex.is_none() {
+        return;
+    }
+
+    let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
+        Ok(event_loop) => event_loop,
+        Err(error) => {
+            show_error("Local CCTV could not start", &error.to_string());
+            return;
+        }
+    };
+    let proxy = event_loop.create_proxy();
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
+        let _ = proxy.send_event(UserEvent::Menu(event));
+    })));
+
+    let proxy = event_loop.create_proxy();
+    TrayIconEvent::set_event_handler(Some(move |event| {
+        let _ = event;
+        let _ = proxy.send_event(UserEvent::Tray);
+    }));
+
+    let menu = Menu::new();
+    let autostart =
+        CheckMenuItem::with_id("autostart", "Autostart", true, is_autostart_enabled(), None);
+    let start = MenuItem::with_id("start", "Start Local CCTV", true, None);
+    let stop = MenuItem::with_id("stop", "Stop Local CCTV", false, None);
+    let open = MenuItem::with_id("open", "Open Local CCTV", true, None);
+    let logs = MenuItem::with_id("logs", "Show Logs", true, None);
+    let exit = MenuItem::with_id("exit", "Exit", true, None);
+    let separator1 = PredefinedMenuItem::separator();
+    let separator2 = PredefinedMenuItem::separator();
+    let separator3 = PredefinedMenuItem::separator();
+
+    for item in [
+        &autostart as &dyn muda::IsMenuItem,
+        &separator1 as &dyn muda::IsMenuItem,
+        &start as &dyn muda::IsMenuItem,
+        &stop as &dyn muda::IsMenuItem,
+        &open as &dyn muda::IsMenuItem,
+        &separator2 as &dyn muda::IsMenuItem,
+        &logs as &dyn muda::IsMenuItem,
+        &separator3 as &dyn muda::IsMenuItem,
+        &exit as &dyn muda::IsMenuItem,
+    ] {
+        if let Err(error) = menu.append(item) {
+            show_error("Local CCTV menu could not be created", &error.to_string());
+            return;
+        }
+    }
+
+    let icon = Icon::from_path(paths.app.join("icon.ico"), Some((32, 32))).ok();
+    let tray = TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip(APP_NAME)
+        .with_icon(icon.unwrap_or_else(|| Icon::from_rgba(vec![0, 0, 0, 0], 1, 1).unwrap()));
+    let tray = match tray.build() {
+        Ok(tray) => Some(tray),
+        Err(error) => {
+            show_error("Local CCTV tray could not be created", &error.to_string());
+            None
+        }
+    };
+
+    let quit_event = create_named_event(QUIT_EVENT_NAME).map(|handle| handle as isize);
+    let open_event = create_named_event(OPEN_EVENT_NAME).map(|handle| handle as isize);
+    let state = Arc::new(Mutex::new(AppState {
+        paths,
+        child: None,
+        busy: false,
+        exiting: false,
+        open_browser_on_launch: false,
+        quit_event,
+        open_event,
+    }));
+    let mut app = TrayApp {
+        state,
+        _tray: tray,
+        autostart,
+        start,
+        stop,
+    };
+    app.refresh();
+
+    let hidden = args.iter().any(|arg| arg == "--hidden");
+    if let Ok(mut state) = app.state.lock() {
+        state.open_browser_on_launch = !hidden;
+    }
+    if !hidden || is_autostart_enabled() {
+        let state = app.state.clone();
+        thread::spawn(move || start_backend(state));
+    }
+
+    let _ = mutex;
+    let _ = event_loop.run_app(&mut app);
 }
