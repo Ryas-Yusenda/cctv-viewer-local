@@ -39,7 +39,7 @@ Name: "{autodesktop}\Local CCTV"; Filename: "{app}\LocalCctvTray.exe"; IconFilen
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Run]
-Filename: "{app}\LocalCctvTray.exe"; Description: "Start Local CCTV (opens Google Chrome)"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\LocalCctvTray.exe"; Description: "Start Local CCTV"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\LocalCctvTray.exe"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "StopLocalCCTV"
