@@ -2,6 +2,7 @@
 name = "local-cctv-backend"
 version = "1.0.0"
 edition = "2021"
+build = "build.rs"
 
 [[bin]]
 name = "local-cctv-backend"
@@ -41,4 +42,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_SystemServices",
 ] }
 winreg = "0.55"
+
+[build-dependencies]
+winres = "0.1"
 
